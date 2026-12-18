@@ -5,6 +5,7 @@
 | Student | Sharad Krishna Singh |
 | University Roll Number | 202401100400170 |
 | Forked Repository | https://github.com/Sharad64i/SSED-ESE-Set-B |
+| Pull Request (to instructor repo) | https://github.com/atindeRR/SSED-ESE-Set-B/pull/64 |
 | Docker Hub | https://hub.docker.com/u/sharad64e |
 | Cluster used | Docker Desktop Kubernetes (kind, v1.36.1, single node) |
 
