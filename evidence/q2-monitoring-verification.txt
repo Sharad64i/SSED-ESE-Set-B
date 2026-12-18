@@ -53,11 +53,23 @@ global:
   evaluation_interval: 15s
 
 scrape_configs:
+  # Explicit backend Service target (assignment requirement: scrape the
+  # Backend Service in the food-ordering namespace).
+  - job_name: food-ordering-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['backend.food-ordering.svc.cluster.local:8080']
+        labels:
+          namespace: food-ordering
+          app: food-ordering-backend
+          scrape_source: service
+
   # Spring Boot backend Pods in the food-ordering namespace.
-  # Kubernetes Pod service discovery is used instead of a single static
-  # Service target so that EVERY backend replica is scraped individually
-  # (a ClusterIP Service scrape would hit one random Pod per scrape and
-  # lose the per-Pod counters).
+  # In addition to the Service target above, Kubernetes Pod service discovery
+  # scrapes EVERY backend replica individually (a single ClusterIP Service
+  # scrape hits one random Pod per scrape and loses the per-Pod counters).
+  # Dashboard and alert queries filter job="food-ordering-spring" so the two
+  # jobs are never double-counted.
   - job_name: food-ordering-spring
     metrics_path: /actuator/prometheus
     kubernetes_sd_configs:
@@ -91,11 +103,13 @@ scrape_configs:
     static_configs:
       - targets: ['localhost:9090']
 
-=== Prometheus scrape targets (API /api/v1/targets) ===
-food-ordering-spring | http://10.244.0.18:8080/actuator/prometheus | health=up | lastScrape=2026-12-18T10:07:41.561486298Z | scrapeDuration=13.9ms | error=
-food-ordering-spring | http://10.244.0.19:8080/actuator/prometheus | health=up | lastScrape=2026-12-18T10:07:35.095868634Z | scrapeDuration=16.3ms | error=
-kube-state-metrics | http://kube-state-metrics.monitoring.svc.cluster.local:8080/metrics | health=up | lastScrape=2026-12-18T10:07:42.83341393Z | scrapeDuration=8.4ms | error=
-prometheus | http://localhost:9090/metrics | health=up | lastScrape=2026-12-18T10:07:39.745249698Z | scrapeDuration=12.6ms | error=
+=== Prometheus scrape targets (API /api/v1/targets; refreshed after adding food-ordering-service job) ===
+food-ordering-service | http://backend.food-ordering.svc.cluster.local:8080/actuator/prometheus | health=up | labels: job=food-ordering-service, namespace=food-ordering, app=food-ordering-backend, scrape_source=service | error=
+food-ordering-spring | http://10.244.0.19:8080/actuator/prometheus | health=up | pod=backend-96bd7c989-4hlbf | error=
+food-ordering-spring | http://10.244.0.18:8080/actuator/prometheus | health=up | pod=backend-96bd7c989-7dcqw | error=
+kube-state-metrics | http://kube-state-metrics.monitoring.svc.cluster.local:8080/metrics | health=up | error=
+prometheus | http://localhost:9090/metrics | health=up | error=
+(Service target 1/1 UP; backend Pod targets 2/2 UP)
 
 === Grafana health (/api/health) ===
 {

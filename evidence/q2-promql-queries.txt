@@ -1,20 +1,35 @@
 ﻿Q2 - PromQL queries, outputs and interpretation
-Generated: 2026-12-18 15:37:48 (local)
+Generated: 2026-12-18 16:19:53 (local) / 10:49:53 UTC
 Prometheus: http://localhost:19090 (kubectl port-forward -n monitoring svc/prometheus 19090:9090)
-Evaluated while a controlled load test was running against the deployed frontend/backend (scripts/load-test.js: /api/slow?ms=1500, /api/fail and /api/menu).
+Evaluated while the controlled load test was running against the deployed frontend/backend
+(scripts/load-test.js 480: /api/slow?ms=1500, /api/fail and /api/menu through http://127.0.0.1:30080).
+
+Note on the job selector: the scrape configuration contains both the assignment-required
+backend Service target (job="food-ordering-service", target
+backend.food-ordering.svc.cluster.local:8080) and the per-Pod discovery job
+(job="food-ordering-spring", both backend replicas). The queries below select
+job="food-ordering-spring" so the same request counters are not summed twice.
 
 --- Query 1: HTTP request rate ---
-sum(rate(http_server_requests_seconds_count[5m]))
-Output:  = 11.733333333333333
-Interpretation: Total HTTP requests per second handled by the Spring Boot backend, averaged over a 5-minute window (rate of the Micrometer http_server_requests_seconds_count counter). Under normal idle traffic it is ~0.1-0.2 req/s (health probes + scrapes); during the controlled test it rose to ~7-11 req/s. Screenshot: screenshots/q2-promql-query1.png
+sum(rate(http_server_requests_seconds_count{job="food-ordering-spring"}[5m]))
+Output:  = 11.810526315789472 req/s  (steady load; idle ~0.15 req/s)
+Interpretation: Total HTTP requests per second handled by the Spring Boot backend Pods, averaged over
+a 5-minute window (rate of the Micrometer http_server_requests_seconds_count counter). Under normal
+idle traffic it is ~0.1-0.2 req/s (health probes + scrapes); during the controlled test it rose to
+~11.8 req/s. Screenshot: screenshots/q2-promql-query1.png
 
 --- Query 2: 95th percentile HTTP response latency ---
-histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))
-Output:  = 1.7568327197115974 seconds
-Interpretation: 95% of HTTP requests completed within this latency, computed from the Prometheus histogram buckets exported by Micrometer (histogram buckets enabled with management.metrics.distribution.percentiles-histogram.http.server.requests=true). With only normal traffic the p95 is a few milliseconds (~0.005 s); during the latency test /api/slow?ms=1500 it rose to ~1.75 s, above the 1 s alert threshold. Screenshot: screenshots/q2-promql-query2.png
+histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="food-ordering-spring"}[5m])))
+Output:  = 1.7565993084793103 seconds  (steady load; idle ~0.003 s)
+Interpretation: 95% of HTTP requests completed within this latency, computed from the Prometheus
+histogram buckets exported by Micrometer (histogram buckets enabled with
+management.metrics.distribution.percentiles-histogram.http.server.requests=true). With only normal
+traffic the p95 is a few milliseconds; during the latency test /api/slow?ms=1500 it rose to ~1.757 s,
+above the 1 s alert threshold. Screenshot: screenshots/q2-promql-query2.png
 
 --- Query 3: HTTP 5xx response rate ---
-sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
-Output:  = 1.6350877192982454
-Interpretation: Rate of server-error (HTTP 5xx) responses per second over 5 minutes. It is 0 when all requests succeed and ~1-1.6 req/s while the controlled test calls /api/fail (which returns HTTP 500) to demonstrate error-rate monitoring. Screenshot: screenshots/q2-promql-query3.png
-
+sum(rate(http_server_requests_seconds_count{job="food-ordering-spring", status=~"5.."}[5m]))
+Output:  = 1.6596491228070174 req/s  (steady load; idle 0)
+Interpretation: Rate of server-error (HTTP 5xx) responses per second over 5 minutes. It is 0 when
+all requests succeed and ~1.66 req/s while the controlled test calls /api/fail (which returns
+HTTP 500) to demonstrate error-rate monitoring. Screenshot: screenshots/q2-promql-query3.png

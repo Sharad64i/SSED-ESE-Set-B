@@ -145,11 +145,22 @@ http_server_requests_seconds_bucket{...,uri="/api/slow",le="1.431655765"} ...   
 # http://localhost:30080/actuator/prometheus (frontend proxy) -> HTTP 200</pre>
 
 <h3>2. Prometheus scrape configuration and target verification</h3>
-<p>Prometheus scrape config (<code>prometheus/prometheus.yml</code> / ConfigMap <code>monitoring/01-prometheus-config.yaml</code>) scrapes the backend Pods in <code>food-ordering</code> (Kubernetes Pod service discovery, so every backend replica is scraped individually) at <code>/actuator/prometheus</code>. Prometheus is deployed by <code>monitoring/02-prometheus.yaml</code> (with ServiceAccount/RBAC for pod discovery).</p>
+<p>Prometheus scrape config (<code>prometheus/prometheus.yml</code> / ConfigMap <code>monitoring/01-prometheus-config.yaml</code>) scrapes the backend at <code>/actuator/prometheus</code> using two jobs: <code>food-ordering-service</code> targets the backend ClusterIP Service directly at <code>backend.food-ordering.svc.cluster.local:8080</code> (as required by the assignment), and <code>food-ordering-spring</code> uses Kubernetes Pod service discovery so that every backend replica is also scraped individually (dashboard and alert queries filter on this job so metrics are not double-counted). Prometheus is deployed by <code>monitoring/02-prometheus.yaml</code> (with ServiceAccount/RBAC for pod discovery).</p>
 <pre>global:
   scrape_interval: 15s
   evaluation_interval: 15s
 scrape_configs:
+  # Explicit backend Service target (assignment requirement)
+  - job_name: food-ordering-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['backend.food-ordering.svc.cluster.local:8080']
+        labels:
+          namespace: food-ordering
+          app: food-ordering-backend
+          scrape_source: service
+
+  # Per-Pod discovery so every backend replica is scraped individually
   - job_name: food-ordering-spring
     metrics_path: /actuator/prometheus
     kubernetes_sd_configs:
@@ -176,24 +187,24 @@ scrape_configs:
     static_configs:
       - targets: ['localhost:9090']</pre>
 <pre>Prometheus Targets (http://localhost:19090/targets) - verified UP:
-food-ordering-spring | http://10.244.0.17:8080/actuator/prometheus | health=up | pod=backend-96bd7c989-...
-food-ordering-spring | http://10.244.0.18:8080/actuator/prometheus | health=up | pod=backend-96bd7c989-...
-kube-state-metrics   | http://kube-state-metrics.monitoring.svc.cluster.local:8080/metrics | health=up
-prometheus           | http://localhost:9090/metrics | health=up
-(2/2 backend targets UP)</pre>
+food-ordering-service | http://backend.food-ordering.svc.cluster.local:8080/actuator/prometheus | health=up (1/1 up)
+food-ordering-spring  | http://10.244.0.19:8080/actuator/prometheus | health=up | pod=backend-96bd7c989-4hlbf
+food-ordering-spring  | http://10.244.0.18:8080/actuator/prometheus | health=up | pod=backend-96bd7c989-7dcqw
+kube-state-metrics    | http://kube-state-metrics.monitoring.svc.cluster.local:8080/metrics | health=up
+prometheus            | http://localhost:9090/metrics | health=up</pre>
 
 <figure>
   <img src="../screenshots/q2-prometheus-targets.png" alt="Prometheus targets UP">
-  <figcaption>Figure 3. Prometheus Targets page showing <code>food-ordering-spring</code> (2/2 up), <code>kube-state-metrics</code> (up), and <code>prometheus</code> (up).</figcaption>
+  <figcaption>Figure 3. Prometheus Targets page showing the backend Service target <code>food-ordering-service</code> (1/1 up, scraping <code>backend.food-ordering.svc.cluster.local:8080</code>), both backend Pods via <code>food-ordering-spring</code> (2/2 up), <code>kube-state-metrics</code> (up), and <code>prometheus</code> (up).</figcaption>
 </figure>
 
 <h3>3. Three PromQL queries, output and interpretation</h3>
-<p class="small">Executed in Prometheus (http://localhost:19090/graph) while controlled load was running (<code>node scripts/load-test.js 540</code> hitting <code>/api/slow?ms=1500</code>, <code>/api/fail</code>, <code>/api/menu</code>). Evidence: <code>evidence/q2-promql-queries.txt</code>.</p>
+<p class="small">Executed in Prometheus (http://localhost:19090/graph) while controlled load was running (<code>node scripts/load-test.js 480</code> hitting <code>/api/slow?ms=1500</code>, <code>/api/fail</code>, <code>/api/menu</code>). Each query carries the selector <code>job="food-ordering-spring"</code> because the supplementary Service-level scrape job (<code>food-ordering-service</code>) is also active; without it the same counters would be summed twice. Evidence: <code>evidence/q2-promql-queries.txt</code>.</p>
 <table>
   <tr><th>Query</th><th>PromQL</th><th>Output (during test)</th><th>Interpretation</th></tr>
-  <tr><td>1. HTTP request rate</td><td><code>sum(rate(http_server_requests_seconds_count[5m]))</code></td><td>11.733 req/s</td><td>Total HTTP requests per second handled by the backend over a 5-minute window. Idle value ~0.15 req/s; rose to ~7-11 req/s during the load test.</td></tr>
-  <tr><td>2. 95th percentile HTTP response latency</td><td><code>histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))</code></td><td>1.757 s</td><td>95% of requests completed within this time (from Micrometer histogram buckets). Idle ~0.005 s; rose to ~1.76 s when <code>/api/slow?ms=1500</code> was called, exceeding the 1 s threshold.</td></tr>
-  <tr><td>3. HTTP 5xx response rate</td><td><code>sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))</code></td><td>1.635 req/s</td><td>Rate of HTTP 5xx server errors per second. 0 when healthy; ~1.6 req/s during the test because <code>/api/fail</code> returns HTTP 500.</td></tr>
+  <tr><td>1. HTTP request rate</td><td><code>sum(rate(http_server_requests_seconds_count{job="food-ordering-spring"}[5m]))</code></td><td>11.811 req/s</td><td>Total HTTP requests per second handled by the backend Pods over a 5-minute window. Idle value ~0.15 req/s; rose to ~11.8 req/s during the load test.</td></tr>
+  <tr><td>2. 95th percentile HTTP response latency</td><td><code>histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="food-ordering-spring"}[5m])))</code></td><td>1.757 s</td><td>95% of requests completed within this time (from Micrometer histogram buckets). Idle ~0.005 s; rose to ~1.757 s when <code>/api/slow?ms=1500</code> was called, exceeding the 1 s threshold.</td></tr>
+  <tr><td>3. HTTP 5xx response rate</td><td><code>sum(rate(http_server_requests_seconds_count{job="food-ordering-spring", status=~"5.."}[5m]))</code></td><td>1.660 req/s</td><td>Rate of HTTP 5xx server errors per second. 0 when healthy; ~1.66 req/s during the test because <code>/api/fail</code> returns HTTP 500.</td></tr>
 </table>
 
 <figure>
@@ -234,32 +245,56 @@ prometheus           | http://localhost:9090/metrics | health=up
   <tr><td>No-data / error state</td><td><code>noDataState: OK</code>, <code>execErrState: Error</code></td></tr>
 </table>
 <p><b>How false alerts are avoided when there are no requests:</b> the condition requires request rate &gt; 0.1 req/s (Query B) in addition to p95 &gt; 1 s, and <code>noDataState</code> is <code>OK</code>. Therefore idle/no-traffic periods do not trigger the alert.</p>
-<p><b>Demonstration (controlled test):</b> <code>node scripts/load-test.js 540</code> sent <code>/api/slow?ms=1500</code> (latency), <code>/api/fail</code> (5xx), and <code>/api/menu</code> traffic for 9 minutes. Result: p95 rose to ~1.76 s with ~11.6 req/s; alert entered <b>Pending</b> at 10:02:10 UTC and became <b>Firing</b> at 10:04:10 UTC (after 2-minute pending period). Evidence: <code>evidence/q2-alert-rule.txt</code>, <code>grafana/alert-rule-export.json</code>.</p>
+<p><b>Demonstration (controlled test):</b> With the backend idle the rule was <b>Normal</b> (Query A p95 ≈ 0.003 s &lt; 1 s; condition false). <code>node scripts/load-test.js 480</code> then sent <code>/api/slow?ms=1500</code> (latency), <code>/api/fail</code> (5xx) and <code>/api/menu</code> traffic through the frontend Service for 8 minutes: p95 rose to ~1.76 s with ample traffic (&gt; 0.1 req/s), the alert entered <b>Pending</b> at 10:43:10 UTC, became <b>Firing</b> at 10:45:10 UTC (after the 2-minute pending period), and returned to <b>Normal/inactive</b> after the load stopped and the 5-minute rate window drained. Evidence: <code>evidence/q2-alert-rule.txt</code>, <code>evidence/q2-final-verification.txt</code>, <code>grafana/alert-rule-export.json</code>.</p>
 <figure>
-  <img src="../screenshots/q2-grafana-alert-rule.png" alt="Grafana alert rule firing">
-  <figcaption>Figure 8. Grafana alert rule view showing rule configuration and Firing state (A = 1.75719, B = 11.61053, condition <code>$A &gt; 1 &amp;&amp; $B &gt; 0.1</code>).</figcaption>
+  <img src="../screenshots/q2-grafana-alert-normal.png" alt="Grafana alert rule Normal state">
+  <figcaption>Figure 8. Alert rule state <b>Normal</b> (idle): p95 latency is below 1 s, so the condition evaluates to false and no alert is raised.</figcaption>
+</figure>
+<figure>
+  <img src="../screenshots/q2-grafana-alert-pending.png" alt="Grafana alert rule Pending state">
+  <figcaption>Figure 9. Alert rule state <b>Pending</b> (10:43:10 UTC): p95 latency is above 1 s with sufficient traffic; the 2-minute pending timer is running (A = 1.7551 s, B = 1.31833 req/s, condition true).</figcaption>
+</figure>
+<figure>
+  <img src="../screenshots/q2-grafana-alert-firing.png" alt="Grafana alert rule Firing state">
+  <figcaption>Figure 10. Alert rule state <b>Firing</b> (10:45:10 UTC): the 2-minute pending period elapsed; A = 1.75692 s, B = 5.79355 req/s, math condition <code>$A &gt; 1 &amp;&amp; $B &gt; 0.1</code> = 1 (Series 1: Firing).</figcaption>
 </figure>
 
 <h3>6. How to reproduce (Q1 + Q2)</h3>
-<pre># Q1 - build, push, deploy
+<pre># Q1 - clone, build and push the images
+git clone https://github.com/Sharad64i/SSED-ESE-Set-B.git
+cd SSED-ESE-Set-B
 docker build -t sharad64e/food-ordering-backend:1.0 ./backend
 docker build -t sharad64e/food-ordering-frontend:1.0 ./frontend
 docker push sharad64e/food-ordering-backend:1.0
 docker push sharad64e/food-ordering-frontend:1.0
+
+# Q1 - cluster (choose one): Docker Desktop -> Settings -> Kubernetes -> Enable Kubernetes
+#      OR a standalone Kind cluster:
+kind create cluster --name food-ordering
+kubectl config use-context kind-food-ordering
+kind load docker-image sharad64e/food-ordering-backend:1.0 sharad64e/food-ordering-frontend:1.0 --name food-ordering
+
+# Q1 - deploy and access the application
 kubectl apply -f k8s/
+kubectl rollout status deployment/mysql    -n food-ordering
+kubectl rollout status deployment/backend  -n food-ordering
+kubectl rollout status deployment/frontend -n food-ordering
 kubectl get pods,svc,pvc -n food-ordering
 kubectl port-forward -n food-ordering svc/frontend 30080:80
 # Open http://localhost:30080 ; test: curl http://localhost:30080/api/menu
 
 # Q2 - monitoring
 kubectl apply -f monitoring/
-kubectl rollout status deployment/prometheus -n monitoring
-kubectl rollout status deployment/grafana -n monitoring
+kubectl rollout status deployment/prometheus        -n monitoring
+kubectl rollout status deployment/kube-state-metrics -n monitoring
+kubectl rollout status deployment/grafana           -n monitoring
 kubectl port-forward -n monitoring svc/prometheus 19090:9090
 kubectl port-forward -n monitoring svc/grafana 13000:3000
 # Prometheus targets: http://localhost:19090/targets
+#    food-ordering-service 1/1 UP (backend.food-ordering.svc.cluster.local:8080)
+#    food-ordering-spring  2/2 UP (both backend Pods)
 # Grafana: http://localhost:13000 (admin/admin), dashboard "Food Ordering Application Performance"
-# Generate load for alert demo: node scripts/load-test.js 540</pre>
+# Alert demo: node scripts/load-test.js 480  -> Normal (idle) -> Pending -> Firing (after 2 min)</pre>
 
 <h3>7. Submitted files in repository (summary)</h3>
 <table>
@@ -270,7 +305,7 @@ kubectl port-forward -n monitoring svc/grafana 13000:3000
   <tr><td>Prometheus config</td><td><code>prometheus/prometheus.yml</code>, <code>monitoring/01-prometheus-config.yaml</code></td></tr>
   <tr><td>Grafana dashboard JSON export</td><td><code>grafana/food-ordering-dashboard.json</code>, <code>grafana/food-ordering-dashboard-export.json</code></td></tr>
   <tr><td>Alert rule config/export</td><td><code>grafana/alert-rule-payload.json</code>, <code>grafana/alert-rule-export.json</code></td></tr>
-  <tr><td>Screenshots / evidence</td><td><code>screenshots/</code> (Q1+Q2), <code>evidence/</code> (command outputs, PromQL, alert status)</td></tr>
+  <tr><td>Screenshots / evidence</td><td><code>screenshots/</code> (Q1 UI + order, Prometheus targets and 3 PromQL queries, Grafana dashboard, alert states Normal/Pending/Firing), <code>evidence/</code> (command outputs, PromQL, alert status, final verification)</td></tr>
   <tr><td>README</td><td><code>README.md</code> (setup, commands, URLs, verification steps)</td></tr>
 </table>
 

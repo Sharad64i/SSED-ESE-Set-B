@@ -1,0 +1,58 @@
+Q2 - Final verification evidence (targets, PromQL, Grafana panels, alert rule)
+Generated: 2026-12-18 16:20 (local) / 10:50 UTC (final verification run)
+
+=== 1. Prometheus scrape targets (GET http://localhost:19090/api/v1/targets) ===
+Captured at 2026-12-18T10:49:54Z:
+job=food-ordering-service  url=http://backend.food-ordering.svc.cluster.local:8080/actuator/prometheus  health=up  lastScrape=2026-12-18T10:49:48Z
+job=food-ordering-spring   url=http://10.244.0.19:8080/actuator/prometheus  health=up  pod=backend-96bd7c989-4hlbf  lastScrape=2026-12-18T10:49:52Z
+job=food-ordering-spring   url=http://10.244.0.18:8080/actuator/prometheus  health=up  pod=backend-96bd7c989-7dcqw  lastScrape=2026-12-18T10:49:40Z
+job=kube-state-metrics     url=http://kube-state-metrics.monitoring.svc.cluster.local:8080/metrics  health=up  lastScrape=2026-12-18T10:49:50Z
+job=prometheus             url=http://localhost:9090/metrics  health=up  lastScrape=2026-12-18T10:49:47Z
+Result: backend Service target UP (1/1), both backend Pod targets UP (2/2), kube-state-metrics UP, prometheus UP.
+Screenshot: screenshots/q2-prometheus-targets.png
+
+=== 2. Three PromQL queries (Prometheus instant query at steady load, 10:49:53 UTC) ===
+Q1 request rate:
+  sum(rate(http_server_requests_seconds_count{job="food-ordering-spring"}[5m]))
+  = 11.810526315789472 req/s
+Q2 p95 latency:
+  histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="food-ordering-spring"}[5m])))
+  = 1.7565993084793103 s
+Q3 5xx rate:
+  sum(rate(http_server_requests_seconds_count{job="food-ordering-spring", status=~"5.."}[5m]))
+  = 1.6596491228070174 req/s
+(Queries select job="food-ordering-spring" so the Service-level scrape job is not double-counted.)
+Screenshots: screenshots/q2-promql-query1.png, q2-promql-query2.png, q2-promql-query3.png
+
+=== 3. Grafana dashboard panel queries executed through the Grafana-provisioned Prometheus data source ===
+Endpoint: GET http://localhost:13000/api/datasources/proxy/uid/prometheus/api/v1/query?query=...
+Captured 2026-12-18T10:49:53Z (steady load):
+Panel 1 - HTTP Request Rate:
+  sum(rate(http_server_requests_seconds_count{job="food-ordering-spring", uri!~"/actuator/.*"}[5m]))
+  = 11.610526315789473 req/s            -> non-empty live series
+Panel 2 - 95th Percentile HTTP Response Latency:
+  histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="food-ordering-spring", uri!~"/actuator/.*"}[5m])))
+  = 1.7571576307189656 s                -> non-empty live series (above 1 s threshold)
+Panel 3 - HTTP 5xx Response Rate:
+  sum(rate(http_server_requests_seconds_count{job="food-ordering-spring", status=~"5.."}[5m]))
+  = 1.6596491228070174 req/s            -> non-empty live series
+Panel 4 - Backend Pod Availability (Ready):
+  sum(kube_pod_status_ready{namespace="food-ordering", condition="true", pod=~"backend-.*"})
+  = 2                                   -> 2 ready backend Pods
+Result: all four dashboard panels return live data from the Grafana data source.
+Dashboard screenshot (all four panels during the test): screenshots/q2-grafana-dashboard.png
+Dashboard JSON exports: grafana/food-ordering-dashboard.json, grafana/food-ordering-dashboard-export.json
+
+=== 4. Alert rule states observed (Normal -> Pending -> Firing -> Normal) ===
+(Full detail in evidence/q2-alert-rule.txt)
+Idle (before 10:42:56 UTC):     state=Normal/inactive; p95(A)=0.00283 s (<1 s), rate(B)=0.32982 req/s -> condition false (0)
+Pending (from 10:43:10 UTC):    p95(A)=1.7551 s, rate(B)=1.31833 req/s -> condition true; 2-minute `for` timer running
+Firing  (from 10:45:10 UTC):    activeAt=10:45:10Z, value=1; at capture A=1.75692 s, B=5.79355 req/s; at steady load A=1.7566 s, B=11.61 req/s
+After load stops: 5-minute rate window drains, p95 drops back to milliseconds -> rule returns to Normal/inactive (state=inactive, health=ok observed for the same rule after the earlier load run)
+Screenshots: screenshots/q2-grafana-alert-normal.png, q2-grafana-alert-pending.png, q2-grafana-alert-firing.png
+Result: alert triggers only when p95 latency > 1 s AND request rate > 0.1 req/s for 2 consecutive minutes.
+
+=== 5. Controlled load test (scripts/load-test.js 480) ===
+Started 2026-12-18T10:42:56Z, completed 2026-12-18T10:50:56Z
+Totals: /api/slow?ms=1500 x 3066, /api/fail x 789, /api/menu x 1545, errors 0
+Full log: evidence/q2-alert-rule.txt

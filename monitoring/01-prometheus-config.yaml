@@ -41,6 +41,20 @@ data:
           - source_labels: [__meta_kubernetes_pod_label_app]
             target_label: app
 
+      # Explicit backend Service target (assignment requirement: Prometheus scrapes
+      # the backend Service in the food-ordering namespace). This supplements the
+      # per-Pod discovery job above, which is used by the Grafana dashboard and
+      # alert so that every replica is counted. Queries that must not double count
+      # select job="food-ordering-spring".
+      - job_name: food-ordering-service
+        metrics_path: /actuator/prometheus
+        static_configs:
+          - targets: ['backend.food-ordering.svc.cluster.local:8080']
+            labels:
+              namespace: food-ordering
+              app: food-ordering-backend
+              scrape_source: service
+
       # Cluster-level pod/deployment metrics used by the "Backend Pod Availability" panel
       - job_name: kube-state-metrics
         static_configs:

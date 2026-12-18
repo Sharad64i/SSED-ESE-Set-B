@@ -1,5 +1,5 @@
-﻿Q2 - Grafana alert rule configuration and evaluation status
-Generated: 2026-12-18 15:38:04 (local)
+﻿Q2 - Grafana alert rule configuration and evaluation status (Normal -> Pending -> Firing -> Normal)
+Generated: 2026-12-18 16:20 (local) / 10:50 UTC (final verification run)
 
 === Alert rule (Grafana provisioning API /api/v1/provisioning/alert-rules/food-ordering-p95-latency-rule) ===
 uid: food-ordering-p95-latency-rule
@@ -19,34 +19,68 @@ Queries:
 === Why no false alerts when idle ===
 Condition C is a math expression: $A > 1 && $B > 0.1
   A = p95 latency (histogram_quantile 0.95 over 5m rate of http_server_requests_seconds_bucket)
-  B = total request rate (sum(rate(http_server_requests_seconds_count{...}[5m])))
+  B = request rate (sum(rate(http_server_requests_seconds_count{...}[5m])) excluding /actuator)
 The rule only becomes true when p95 latency > 1 second AND the request rate is above 0.1 req/s, so an idle backend (or a low-traffic window where a single request skews p95) cannot trigger it. noDataState=OK also treats missing data as healthy.
 
-=== Evaluation status (/api/prometheus/grafana/api/v1/rules) ===
-group=food-ordering-latency file=Food Ordering interval=30s
-rule=Food Ordering API p95 latency > 1s for 2 minutes state=firing health=ok lastEvaluation=2026-12-18T10:07:40Z evaluationTime=0.021177243s
-  alert: state=Alerting activeAt=2026-12-18T10:04:10Z value=1e+00 labels={"alertname":"Food Ordering API p95 latency \u003e 1s for 2 minutes","grafana_folder":"Food Ordering","namespace":"food-ordering","service":"food-ordering-backend","severity":"warning"}
-  annotations: {"description":"The 95th percentile HTTP response latency of the Food Ordering Spring Boot backend exceeded 1 second for 2 consecutive minutes while request traffic was above 0.1 req/s (minimum-traffic guard to avoid false alerts when idle).","summary":"Food Ordering backend p95 HTTP latency is above 1 second"}
+=== Observed alert rule states (final verification run, 2026-12-18 UTC) ===
+[1] NORMAL (idle, before 10:42:56Z)
+    rule state = inactive (Normal in UI), health = ok
+    Query A p95 = 0.00283 s (< 1 s) ; Query B request rate = 0.32982 req/s
+    Math condition C: A > 1 && B > 0.1 -> false -> Series 1 = 0 (Normal)
+    Screenshot: screenshots/q2-grafana-alert-normal.png
 
-=== Demonstration ===
-Controlled test: scripts/load-test.js sends GET /api/slow?ms=1500 every 150 ms (adds ~1.5s latency), GET /api/fail every 600 ms (HTTP 500) and GET /api/menu every 300 ms through the frontend Service URL http://127.0.0.1:30080 for 540 seconds.
-Timeline (UTC):
-  10:02:10Z  p95 > 1s and rate > 0.1 req/s -> alert entered Pending (for: 2m)
-  10:04:10Z  2-minute pending period elapsed -> alert state = Firing (annotation summary: 'Food Ordering backend p95 HTTP latency is above 1 second')
-Screenshots: screenshots/q2-grafana-alert-rule.png (rule view: Firing, queries A/B/C, evaluation interval, condition), screenshots/q2-grafana-dashboard.png (latency panel crossing 1s threshold)
+[2] PENDING (10:43:10Z .. 10:45:10Z)
+    Alert instance activeAt = 2026-12-18T10:43:10Z ; rule state = pending
+    At capture (16:13:24 local / 10:43:54 UTC): Query A p95 = 1.7551 s (> 1 s),
+    Query B request rate = 1.31833 req/s (> 0.1) -> Math condition = 1
+    Badge in UI: Pending (the 2-minute `for` timer is running)
+    Screenshot: screenshots/q2-grafana-alert-pending.png
 
-=== Load test log (UTC) ===
-2026-12-18T10:02:01.596Z {"slow":182,"fail":49,"menu":96,"err":0}
-2026-12-18T10:02:31.598Z {"slow":375,"fail":98,"menu":192,"err":0}
-2026-12-18T10:03:01.614Z {"slow":567,"fail":148,"menu":289,"err":0}
-2026-12-18T10:03:31.618Z {"slow":760,"fail":197,"menu":385,"err":0}
-2026-12-18T10:04:01.619Z {"slow":952,"fail":246,"menu":482,"err":0}
-2026-12-18T10:04:31.629Z {"slow":1144,"fail":296,"menu":578,"err":0}
-2026-12-18T10:05:01.630Z {"slow":1337,"fail":345,"menu":674,"err":0}
-2026-12-18T10:05:31.640Z {"slow":1529,"fail":394,"menu":771,"err":0}
-2026-12-18T10:06:01.642Z {"slow":1722,"fail":444,"menu":867,"err":0}
-2026-12-18T10:06:31.657Z {"slow":1914,"fail":493,"menu":964,"err":0}
-2026-12-18T10:07:01.664Z {"slow":2107,"fail":543,"menu":1061,"err":0}
-2026-12-18T10:07:31.671Z {"slow":2300,"fail":592,"menu":1158,"err":0}
-2026-12-18T10:08:01.683Z {"slow":2492,"fail":641,"menu":1254,"err":0}
+[3] FIRING (from 10:45:10Z)
+    Alert instance state = Alerting, activeAt = 2026-12-18T10:45:10Z, value = 1
+    Rule state = firing, health = ok
+    At capture (16:15:15 local / 10:45:15 UTC): Query A p95 = 1.75692 s,
+    Query B request rate = 5.79355 req/s, Math condition $A > 1 && $B > 0.1 = 1 (Series 1: Firing)
+    At steady load (10:49:53 UTC): p95 = 1.75660 s, request rate = 11.61 req/s
+    Screenshot: screenshots/q2-grafana-alert-firing.png
 
+=== Demonstration timeline (UTC) ===
+  before 10:42:56  Idle backend: rule Normal/inactive (p95 0.00283 s, rate 0.32982 req/s)
+  10:42:56         Controlled load test starts (node scripts/load-test.js 480)
+  10:43:10         Condition true -> alert enters Pending (2-minute `for` timer starts)
+  10:45:10         2-minute pending period elapsed -> alert Firing (value 1)
+  10:49:53         Steady-state values: p95 1.7566 s, request rate 11.81 req/s, 5xx rate 1.66 req/s
+  10:50:56         Load test completes (3066 /api/slow, 789 /api/fail, 1545 /api/menu, 0 errors)
+  after load stops  p95 falls back to a few ms once the 5-minute rate window drains; alert resolves to Normal (state=inactive, health=ok -- observed on this same rule after the earlier load run; the condition requires p95 > 1 s so it stays false at idle)
+
+(An earlier run produced the same Normal -> Pending 10:02:10Z -> Firing 10:04:10Z sequence; the
+screenshots above are from the final verification run.)
+
+=== Why the alert resolves after load stops ===
+When the controlled load stops, the 5-minute rate window drains: the p95 latency falls back to
+a few milliseconds (normal traffic only) and the latency condition becomes false, so the alert
+returns to Normal. This also confirms the rule does not fire without traffic/latency.
+
+=== Screenshots ===
+screenshots/q2-grafana-alert-normal.png   - rule view, state Normal
+screenshots/q2-grafana-alert-pending.png  - rule view, state Pending
+screenshots/q2-grafana-alert-firing.png   - rule view, state Firing
+screenshots/q2-grafana-dashboard.png      - dashboard with all four panels during the test
+
+=== Load test log (UTC, scripts/load-test.js 480) ===
+2026-12-18T10:43:26.886Z {"slow":182,"fail":49,"menu":96,"err":0}
+2026-12-18T10:43:56.891Z {"slow":374,"fail":98,"menu":192,"err":0}
+2026-12-18T10:44:26.897Z {"slow":567,"fail":148,"menu":289,"err":0}
+2026-12-18T10:44:56.909Z {"slow":759,"fail":197,"menu":385,"err":0}
+2026-12-18T10:45:26.911Z {"slow":952,"fail":246,"menu":481,"err":0}
+2026-12-18T10:45:56.923Z {"slow":1144,"fail":296,"menu":578,"err":0}
+2026-12-18T10:46:26.934Z {"slow":1337,"fail":345,"menu":675,"err":0}
+2026-12-18T10:46:56.945Z {"slow":1529,"fail":395,"menu":772,"err":0}
+2026-12-18T10:47:26.958Z {"slow":1722,"fail":444,"menu":868,"err":0}
+2026-12-18T10:47:56.963Z {"slow":1915,"fail":493,"menu":965,"err":0}
+2026-12-18T10:48:26.971Z {"slow":2107,"fail":543,"menu":1061,"err":0}
+2026-12-18T10:48:56.980Z {"slow":2300,"fail":592,"menu":1159,"err":0}
+2026-12-18T10:49:26.982Z {"slow":2491,"fail":642,"menu":1256,"err":0}
+2026-12-18T10:49:56.993Z {"slow":2682,"fail":691,"menu":1352,"err":0}
+2026-12-18T10:50:27.006Z {"slow":2874,"fail":740,"menu":1449,"err":0}
+2026-12-18T10:50:56.891Z {"slow":3066,"fail":789,"menu":1545,"err":0}   LOAD DONE
