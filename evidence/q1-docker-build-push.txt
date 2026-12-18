@@ -43,3 +43,10 @@ food-ordering-frontend:1.0 digest=sha256:5f1a17ec207639b47ffacf81207d0e928349e3e
 === Registry links ===
 https://hub.docker.com/r/sharad64e/food-ordering-backend
 https://hub.docker.com/r/sharad64e/food-ordering-frontend
+
+=== Note (Q2 update) ===
+During Q2 the backend image was rebuilt and pushed again with the same tag sharad64e/food-ordering-backend:1.0
+to add: (1) Micrometer histogram buckets for http.server.requests (management.metrics.distribution.percentiles-histogram.http.server.requests=true),
+and (2) controlled demonstration endpoints /api/slow?ms= and /api/fail in MenuController.
+Latest pushed backend digest: sha256:3363f9fa5c546fee69a464f47ee2abb970cdb51cecc39ade791094c2879b5f2d
+Q1 functionality (/api/menu, /api/orders, /health, ConfigMap/Secret/MySQL wiring) is unchanged.

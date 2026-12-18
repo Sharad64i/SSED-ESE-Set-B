@@ -1,0 +1,114 @@
+﻿Q2 - Prometheus & Grafana monitoring verification evidence
+Generated: 2026-12-18 15:37:45 (local)
+Cluster: Docker Desktop Kubernetes (kind), context docker-desktop
+
+=== kubectl get pods,svc -n monitoring ===
+NAME                                      READY   STATUS    RESTARTS   AGE
+pod/grafana-687874f979-rms72              1/1     Running   0          25m
+pod/kube-state-metrics-574cf8bff4-gbvck   1/1     Running   0          25m
+pod/prometheus-659c8564c9-9qmjj           1/1     Running   0          11m
+
+NAME                         TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)    AGE
+service/grafana              ClusterIP   10.96.58.214    <none>        3000/TCP   25m
+service/kube-state-metrics   ClusterIP   10.96.104.118   <none>        8080/TCP   25m
+service/prometheus           ClusterIP   10.96.188.164   <none>        9090/TCP   25m
+
+=== kubectl get pods,svc -n food-ordering ===
+NAME                            READY   STATUS    RESTARTS   AGE
+pod/backend-96bd7c989-4hlbf     1/1     Running   0          8m6s
+pod/backend-96bd7c989-7dcqw     1/1     Running   0          9m2s
+pod/frontend-796f65867b-6kxcj   1/1     Running   0          50m
+pod/frontend-796f65867b-t2q48   1/1     Running   0          50m
+pod/mysql-c678cbf94-dkx2f       1/1     Running   0          50m
+
+NAME               TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE
+service/backend    ClusterIP   10.96.106.124   <none>        8080/TCP       50m
+service/frontend   NodePort    10.96.191.216   <none>        80:30080/TCP   50m
+service/mysql      ClusterIP   10.96.66.220    <none>        3306/TCP       50m
+
+=== Spring Boot Actuator / Prometheus metrics endpoint (backend pod, sample) ===
+Command: curl -s http://127.0.0.1:18080/actuator/prometheus  (kubectl port-forward -n food-ordering svc/backend 18080:8080)
+Total metric lines: 704
+-- http_server_requests_seconds_count / _sum / _bucket sample --
+http_server_requests_seconds_count{error="none",exception="none",method="GET",outcome="SERVER_ERROR",status="500",uri="/api/fail"} 309
+http_server_requests_seconds_count{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/actuator/prometheus"} 35
+http_server_requests_seconds_count{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/menu"} 593
+http_server_requests_seconds_count{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/slow"} 1196
+http_server_requests_seconds_count{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/health"} 85
+http_server_requests_seconds_count{error="none",exception="none",method="POST",outcome="SUCCESS",status="200",uri="/api/orders"} 2
+http_server_requests_seconds_bucket{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/slow",le="0.001"} 0
+http_server_requests_seconds_bucket{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/slow",le="0.001048576"} 0
+http_server_requests_seconds_bucket{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/slow",le="0.001398101"} 0
+http_server_requests_seconds_bucket{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/slow",le="0.001747626"} 0
+-- process / JVM / Tomcat metrics present (names) --
+# TYPE jvm_memory_used_bytes gauge
+# TYPE jvm_threads_live_threads gauge
+# TYPE process_cpu_usage gauge
+# TYPE system_cpu_usage gauge
+# TYPE tomcat_sessions_active_current_sessions gauge
+
+=== Prometheus scrape configuration (ConfigMap monitoring/prometheus-config -> prometheus.yml) ===
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Spring Boot backend Pods in the food-ordering namespace.
+  # Kubernetes Pod service discovery is used instead of a single static
+  # Service target so that EVERY backend replica is scraped individually
+  # (a ClusterIP Service scrape would hit one random Pod per scrape and
+  # lose the per-Pod counters).
+  - job_name: food-ordering-spring
+    metrics_path: /actuator/prometheus
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: ['food-ordering']
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        regex: backend
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_phase]
+        regex: Running
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_container_port_number]
+        regex: "8080"
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        target_label: app
+
+  # Cluster-level pod/deployment metrics used by the "Backend Pod Availability" panel
+  - job_name: kube-state-metrics
+    static_configs:
+      - targets: ['kube-state-metrics.monitoring.svc.cluster.local:8080']
+
+  # Prometheus' own metrics
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+
+=== Prometheus scrape targets (API /api/v1/targets) ===
+food-ordering-spring | http://10.244.0.18:8080/actuator/prometheus | health=up | lastScrape=2026-12-18T10:07:41.561486298Z | scrapeDuration=13.9ms | error=
+food-ordering-spring | http://10.244.0.19:8080/actuator/prometheus | health=up | lastScrape=2026-12-18T10:07:35.095868634Z | scrapeDuration=16.3ms | error=
+kube-state-metrics | http://kube-state-metrics.monitoring.svc.cluster.local:8080/metrics | health=up | lastScrape=2026-12-18T10:07:42.83341393Z | scrapeDuration=8.4ms | error=
+prometheus | http://localhost:9090/metrics | health=up | lastScrape=2026-12-18T10:07:39.745249698Z | scrapeDuration=12.6ms | error=
+
+=== Grafana health (/api/health) ===
+{
+  "database": "ok",
+  "version": "11.3.1",
+  "commit": "64b556c137a1d9bcacd19ccb16c4cf138c78ca40"
+}
+=== Grafana data source (provisioned; /api/datasources) ===
+name=Prometheus | type=prometheus | uid=prometheus | url=http://prometheus.monitoring.svc.cluster.local:9090 | isDefault=True
+=== Grafana dashboard (provisioned; /api/search) ===
+title=Food Ordering Application Performance | uid=food-ordering-performance | folder=Food Ordering | url=http://localhost:13000/d/food-ordering-performance/food-ordering-application-performance
+Panels:
+  [1] HTTP Request Rate | type=timeseries | query=sum(rate(http_server_requests_seconds_count{job="food-ordering-spring", uri!~"/actuator/.*"}[5m]))
+  [2] 95th Percentile HTTP Response Latency | type=timeseries | query=histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="food-ordering-spring", uri!~"/actuator/.*"}[5m])))
+  [3] HTTP 5xx Response Rate | type=timeseries | query=sum(rate(http_server_requests_seconds_count{job="food-ordering-spring", status=~"5.."}[5m]))
+  [4] Backend Pod Availability (Ready) | type=stat | query=sum(kube_pod_status_ready{namespace="food-ordering", condition="true", pod=~"backend-.*"})

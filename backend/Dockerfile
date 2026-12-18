@@ -3,11 +3,11 @@ FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /build
 
 # Cache Maven dependencies separately from application source
-COPY pom.xml .
-RUN mvn -B -ntp dependency:go-offline
+COPY settings.xml pom.xml ./
+RUN mvn -B -ntp -s settings.xml dependency:go-offline
 
 COPY src ./src
-RUN mvn -B -ntp -DskipTests package
+RUN mvn -B -ntp -s settings.xml -DskipTests package
 
 # ---------- Stage 2: Minimal runtime image ----------
 FROM eclipse-temurin:17-jre-alpine

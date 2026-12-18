@@ -1,0 +1,118 @@
+{
+    "id":  1,
+    "uid":  "food-ordering-p95-latency-rule",
+    "orgID":  1,
+    "folderUID":  "ag7mufreq6hhcc",
+    "ruleGroup":  "food-ordering-latency",
+    "title":  "Food Ordering API p95 latency \u003e 1s for 2 minutes",
+    "condition":  "C",
+    "data":  [
+                 {
+                     "refId":  "A",
+                     "queryType":  "",
+                     "relativeTimeRange":  {
+                                               "from":  600,
+                                               "to":  0
+                                           },
+                     "datasourceUid":  "prometheus",
+                     "model":  {
+                                   "datasource":  {
+                                                      "type":  "prometheus",
+                                                      "uid":  "prometheus"
+                                                  },
+                                   "editorMode":  "code",
+                                   "expr":  "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"food-ordering-spring\", uri!~\"/actuator/.*\"}[5m])))",
+                                   "instant":  true,
+                                   "intervalMs":  15000,
+                                   "maxDataPoints":  43200,
+                                   "range":  false,
+                                   "refId":  "A"
+                               }
+                 },
+                 {
+                     "refId":  "B",
+                     "queryType":  "",
+                     "relativeTimeRange":  {
+                                               "from":  600,
+                                               "to":  0
+                                           },
+                     "datasourceUid":  "prometheus",
+                     "model":  {
+                                   "datasource":  {
+                                                      "type":  "prometheus",
+                                                      "uid":  "prometheus"
+                                                  },
+                                   "editorMode":  "code",
+                                   "expr":  "sum(rate(http_server_requests_seconds_count{job=\"food-ordering-spring\", uri!~\"/actuator/.*\"}[5m]))",
+                                   "instant":  true,
+                                   "intervalMs":  15000,
+                                   "maxDataPoints":  43200,
+                                   "range":  false,
+                                   "refId":  "B"
+                               }
+                 },
+                 {
+                     "refId":  "C",
+                     "queryType":  "",
+                     "relativeTimeRange":  {
+                                               "from":  0,
+                                               "to":  0
+                                           },
+                     "datasourceUid":  "__expr__",
+                     "model":  {
+                                   "conditions":  [
+                                                      {
+                                                          "evaluator":  {
+                                                                            "params":  [
+                                                                                           0,
+                                                                                           0
+                                                                                       ],
+                                                                            "type":  "gt"
+                                                                        },
+                                                          "operator":  {
+                                                                           "type":  "and"
+                                                                       },
+                                                          "query":  {
+                                                                        "params":  [
+                                                                                       "C"
+                                                                                   ]
+                                                                    },
+                                                          "reducer":  {
+                                                                          "params":  [
+
+                                                                                     ],
+                                                                          "type":  "last"
+                                                                      },
+                                                          "type":  "query"
+                                                      }
+                                                  ],
+                                   "datasource":  {
+                                                      "type":  "__expr__",
+                                                      "uid":  "__expr__"
+                                                  },
+                                   "expression":  "$A \u003e 1 \u0026\u0026 $B \u003e 0.1",
+                                   "intervalMs":  1000,
+                                   "maxDataPoints":  43200,
+                                   "refId":  "C",
+                                   "type":  "math"
+                               }
+                 }
+             ],
+    "updated":  "2026-12-18T09:53:37Z",
+    "noDataState":  "OK",
+    "execErrState":  "Error",
+    "for":  "2m",
+    "annotations":  {
+                        "description":  "The 95th percentile HTTP response latency of the Food Ordering Spring Boot backend exceeded 1 second for 2 consecutive minutes while request traffic was above 0.1 req/s (minimum-traffic guard to avoid false alerts when idle).",
+                        "summary":  "Food Ordering backend p95 HTTP latency is above 1 second"
+                    },
+    "labels":  {
+                   "namespace":  "food-ordering",
+                   "service":  "food-ordering-backend",
+                   "severity":  "warning"
+               },
+    "provenance":  "api",
+    "isPaused":  false,
+    "notification_settings":  null,
+    "record":  null
+}
