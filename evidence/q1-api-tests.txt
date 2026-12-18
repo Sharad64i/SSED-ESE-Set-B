@@ -1,0 +1,53 @@
+﻿Q1 - API & UI connectivity verification evidence
+Generated: 2026-12-18 14:54:51
+
+Port-forwards used:
+  kubectl port-forward -n food-ordering svc/frontend 30080:80   (Nginx proxy -> backend Service :8080)
+  kubectl port-forward -n food-ordering svc/backend 18080:8080   (host port 8080 was already in use by another local app)
+
+=== GET http://localhost:30080/ (frontend) ===
+HTTP 200, content-type text/html
+
+=== GET http://localhost:30080/api/menu (via frontend proxy) ===
+[{"id":1,"price":249,"name":"Margherita Pizza"},{"id":2,"price":129,"name":"Veg Burger"},{"id":3,"price":199,"name":"Pasta Alfredo"}]
+HTTP 200
+
+=== POST http://localhost:30080/api/orders (via frontend proxy) ===
+{"message":"Demo order received","items":[{"id":2,"name":"Veg Burger","price":129}],"orderId":"FOOD-1797585891855"}
+HTTP 200
+
+=== GET http://localhost:18080/health (backend direct) ===
+{"status":"ok"}
+HTTP 200
+
+=== GET http://localhost:18080/api/menu (backend direct) ===
+[{"id":1,"name":"Margherita Pizza","price":249},{"id":2,"name":"Veg Burger","price":129},{"id":3,"name":"Pasta Alfredo","price":199}]
+HTTP 200
+
+=== POST http://localhost:18080/api/orders (backend direct) ===
+{"message":"Demo order received","orderId":"FOOD-1797585892163","items":[{"id":2,"name":"Veg Burger","price":129}]}
+HTTP 200
+
+=== GET http://localhost:18080/actuator/prometheus (sample of http_server_requests_seconds series) ===
+
+http_server_requests_seconds_count{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/actu
+ator/health"} 1
+http_server_requests_seconds_sum{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/actuat
+or/health"} 7.157217667
+http_server_requests_seconds_count{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/actu
+ator/prometheus"} 1
+http_server_requests_seconds_sum{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/actuat
+or/prometheus"} 0.553346417
+http_server_requests_seconds_count{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/
+menu"} 3
+http_server_requests_seconds_sum{error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/me
+nu"} 0.022428413
+
+
+
+=== GET http://localhost:18080/actuator/health ===
+{"status":"UP","groups":["liveness","readiness"]}
+HTTP 200
+
+=== GET http://localhost:30080/actuator/prometheus through frontend proxy (HTTP status) ===
+HTTP 200

@@ -1,0 +1,125 @@
+﻿Q1 - Kubernetes deployment verification evidence
+Generated: 2026-12-18 14:54:13
+Cluster: Docker Desktop Kubernetes (kind), single node, v1.36.1, context docker-desktop
+
+=== kubectl get nodes -o wide ===
+NAME                    STATUS   ROLES           AGE    VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                       KERNEL-VERSION                              CONTAINER-RUNTIME
+desktop-control-plane   Ready    control-plane   8m3s   v1.36.1   172.20.0.2    <none>        Debian GNU/Linux 13 (trixie)   6.18.58.1-microsoft-standard-WSL2 (amd64)   containerd://2.3.1
+
+=== kubectl get all -n food-ordering ===
+NAME                            READY   STATUS    RESTARTS   AGE
+pod/backend-554d9844d7-2cfr9    1/1     Running   0          7m28s
+pod/backend-554d9844d7-pmmzf    1/1     Running   0          7m28s
+pod/frontend-796f65867b-6kxcj   1/1     Running   0          7m27s
+pod/frontend-796f65867b-t2q48   1/1     Running   0          7m27s
+pod/mysql-c678cbf94-dkx2f       1/1     Running   0          7m28s
+
+NAME               TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE
+service/backend    ClusterIP   10.96.106.124   <none>        8080/TCP       7m28s
+service/frontend   NodePort    10.96.191.216   <none>        80:30080/TCP   7m27s
+service/mysql      ClusterIP   10.96.66.220    <none>        3306/TCP       7m28s
+
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/backend    2/2     2            2           7m28s
+deployment.apps/frontend   2/2     2            2           7m28s
+deployment.apps/mysql      1/1     1            1           7m28s
+
+NAME                                  DESIRED   CURRENT   READY   AGE
+replicaset.apps/backend-554d9844d7    2         2         2       7m28s
+replicaset.apps/frontend-796f65867b   2         2         2       7m28s
+replicaset.apps/mysql-c678cbf94       1         1         1       7m28s
+
+=== kubectl get pvc -n food-ordering ===
+NAME         STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+mysql-data   Bound    pvc-a777b7ac-eee8-4841-a5bb-8941e346039e   1Gi        RWO            standard       <unset>                 7m29s
+
+=== kubectl get configmap,secret -n food-ordering ===
+NAME                             DATA   AGE
+configmap/food-ordering-config   5      7m29s
+configmap/kube-root-ca.crt       1      7m29s
+
+NAME                          TYPE     DATA   AGE
+secret/food-ordering-secret   Opaque   5      7m29s
+
+=== kubectl get ingress -n food-ordering ===
+NAME                    CLASS   HOSTS                 ADDRESS   PORTS   AGE
+food-ordering-ingress   nginx   food-ordering.local             80      7m29s
+
+=== kubectl describe deployment backend -n food-ordering (probes/resources/image) ===
+
+Replicas:               2 desired | 2 updated | 2 total | 2 available | 0 unavailable
+    Image:      sharad64e/food-ordering-backend:1.0
+    Port:       8080/TCP (http)
+    Host Port:  0/TCP (http)
+    Limits:
+      cpu:     500m
+      memory:  1Gi
+    Requests:
+      cpu:      250m
+      memory:   512Mi
+    Liveness:   http-get http://:http/health delay=30s timeout=3s period=15s #success=1 #failure=3
+    Readiness:  http-get http://:http/health delay=10s timeout=3s period=10s #success=1 #failure=3
+    Startup:    http-get http://:http/health delay=0s timeout=1s period=5s #success=1 #failure=30
+      SERVER_PORT:                 <set to the key 'APP_PORT' of config map 'food-ordering-config'>                
+Optional: false
+      DB_PORT:                     <set to the key 'DB_PORT' of config map 'food-ordering-config'>                 
+Optional: false
+
+
+
+=== kubectl describe deployment frontend -n food-ordering (probes/resources/image) ===
+
+Replicas:               2 desired | 2 updated | 2 total | 2 available | 0 unavailable
+    Image:      sharad64e/food-ordering-frontend:1.0
+    Port:       80/TCP (http)
+    Host Port:  0/TCP (http)
+    Limits:
+      cpu:     100m
+      memory:  128Mi
+    Requests:
+      cpu:         50m
+      memory:      64Mi
+    Liveness:      http-get http://:http/ delay=15s timeout=3s period=15s #success=1 #failure=3
+    Readiness:     http-get http://:http/ delay=5s timeout=3s period=10s #success=1 #failure=3
+
+
+
+=== kubectl rollout status deployment/mysql -n food-ordering ===
+deployment "mysql" successfully rolled out
+
+=== kubectl rollout status deployment/backend -n food-ordering ===
+deployment "backend" successfully rolled out
+
+=== kubectl rollout status deployment/frontend -n food-ordering ===
+deployment "frontend" successfully rolled out
+
+=== MySQL connectivity test (kubectl exec deploy/mysql) ===
+connectivity
+1
+Database
+food
+information_schema
+performance_schema
+
+=== Backend -> Service DNS resolution ===
+10.96.66.220      mysql.food-ordering.svc.cluster.local  mysql.food-ordering.svc.cluster.local mysql
+10.96.106.124     backend.food-ordering.svc.cluster.local  backend.food-ordering.svc.cluster.local backend
+10.96.191.216     frontend.food-ordering.svc.cluster.local  frontend.food-ordering.svc.cluster.local frontend
+
+=== Backend pod log tail (startup) ===
+kubectl : Found 2 pods, using pod/backend-554d9844d7-2cfr9
+At line:1 char:2548
++ ...  $lines += (kubectl logs -n food-ordering deploy/backend --tail=8 2>& ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Found 2 pods, u...54d9844d7-2cfr9:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+2026-12-18T09:17:39.054Z  INFO 1 --- [           main] edu.lab.food.FoodApiApplication          : Started FoodApiApplication in 38.241 seconds (process running for 42.949)
+2026-12-18T09:17:41.303Z  INFO 1 --- [nio-8080-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-18T09:17:41.305Z  INFO 1 --- [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-18T09:17:41.352Z  INFO 1 --- [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 46 ms
+2026-12-18T09:23:38.715Z  INFO 1 --- [nio-8080-exec-7] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-18T09:23:43.926Z  INFO 1 --- [nio-8080-exec-7] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection com.mysql.cj.jdbc.ConnectionImpl@7c9268cd
+2026-12-18T09:23:44.004Z  INFO 1 --- [nio-8080-exec-7] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-18T09:24:09.274Z  WARN 1 --- [nio-8080-exec-6] .w.s.m.s.DefaultHandlerExceptionResolver : Resolved [org.springframework.http.converter.HttpMessageNotReadableException: JSON parse error: Unexpected character ('i' (code 105)): was expecting double-quote to start field name]
+

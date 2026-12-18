@@ -1,0 +1,45 @@
+﻿Q1 - Docker build & push evidence
+Generated: 2026-12-18 14:55:06
+
+=== Local images ===
+
+sharad64e/food-ordering-backend:1.0  09f4b44ed19d  373MB
+sharad64e/food-ordering-frontend:1.0  5f1a17ec2076  73.9MB
+
+
+
+=== docker push sharad64e/food-ordering-backend:1.0 (summary) ===
+44136fa355b3: Pushed
+442b822e7359: Pushed
+301dd8d42df2: Pushed
+202ae9033ef3: Pushed
+e9082ae1143f: Pushed
+4b15e7b052df: Pushed
+7eb318847749: Pushed
+b88795063da9: Pushed
+77730cda67ac: Pushed
+8ca303a86343: Pushed
+1.0: digest: sha256:09f4b44ed19d0568b0af55b7506db74c79990a9dfd07bb31331f11b74b5223a5 size: 856
+
+=== docker push sharad64e/food-ordering-frontend:1.0 (summary) ===
+44136fa355b3: Pushed
+856b29f0b052: Pushed
+b464cfdf2a63: Pushed
+f18232174bc9: Pushed
+61ca4f733c80: Pushed
+d7e507024086: Pushed
+81bd8ed7ec67: Pushed
+197eb75867ef: Pushed
+34a64644b756: Pushed
+6c09a07e5e62: Pushed
+ac29c01d4355: Pushed
+39c2ddfd6010: Pushed
+1.0: digest: sha256:5f1a17ec207639b47ffacf81207d0e928349e3efdc63223750005cf3583df9e1 size: 856
+
+=== Docker Hub registry verification (https://hub.docker.com/v2/repositories/sharad64e/<image>/tags/1.0) ===
+food-ordering-backend:1.0  digest=sha256:09f4b44ed19d0568b0af55b7506db74c79990a9dfd07bb31331f11b74b5223a5  compressed_size=121835780 bytes  last_updated=2026-12-18T09:09:25Z
+food-ordering-frontend:1.0 digest=sha256:5f1a17ec207639b47ffacf81207d0e928349e3efdc63223750005cf3583df9e1  compressed_size=21018227 bytes   last_updated=2026-12-18T09:08:44Z
+
+=== Registry links ===
+https://hub.docker.com/r/sharad64e/food-ordering-backend
+https://hub.docker.com/r/sharad64e/food-ordering-frontend
