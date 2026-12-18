@@ -8,6 +8,7 @@
 | Pull Request (to instructor repo) | https://github.com/atindeRR/SSED-ESE-Set-B/pull/64 |
 | Docker Hub | https://hub.docker.com/u/sharad64e |
 | Cluster used | Docker Desktop Kubernetes (kind, v1.36.1, single node) |
+| Combined Q1 + Q2 PDF report | `docs/SSED-ESE-Set-B_Report_Sharad-Krishna-Singh_202401100400170.pdf` (rebuild with `node scripts/build-report.js` from `docs/report.html`) |
 
 ---
 
