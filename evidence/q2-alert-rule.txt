@@ -51,7 +51,12 @@ The rule only becomes true when p95 latency > 1 second AND the request rate is a
   10:45:10         2-minute pending period elapsed -> alert Firing (value 1)
   10:49:53         Steady-state values: p95 1.7566 s, request rate 11.81 req/s, 5xx rate 1.66 req/s
   10:50:56         Load test completes (3066 /api/slow, 789 /api/fail, 1545 /api/menu, 0 errors)
-  after load stops  p95 falls back to a few ms once the 5-minute rate window drains; alert resolves to Normal (state=inactive, health=ok -- observed on this same rule after the earlier load run; the condition requires p95 > 1 s so it stays false at idle)
+  10:56:17         After the 5-min rate window drained: p95 = 0.01353 s, rate = 0.33333 req/s
+                   -> condition false -> rule returns to Normal/inactive (health=ok)
+[4] NORMAL again (10:56:17Z, after load ended at 10:50:56Z and the 5-minute rate window drained)
+    rule state = inactive (Normal in UI), health = ok
+    Query A p95 = 0.01353 s (< 1 s) ; Query B request rate = 0.33333 req/s
+    Math condition A > 1 && B > 0.1 -> false (Series 1 = 0) -> alert resolved automatically
 
 (An earlier run produced the same Normal -> Pending 10:02:10Z -> Firing 10:04:10Z sequence; the
 screenshots above are from the final verification run.)

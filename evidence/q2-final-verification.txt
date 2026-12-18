@@ -48,7 +48,8 @@ Dashboard JSON exports: grafana/food-ordering-dashboard.json, grafana/food-order
 Idle (before 10:42:56 UTC):     state=Normal/inactive; p95(A)=0.00283 s (<1 s), rate(B)=0.32982 req/s -> condition false (0)
 Pending (from 10:43:10 UTC):    p95(A)=1.7551 s, rate(B)=1.31833 req/s -> condition true; 2-minute `for` timer running
 Firing  (from 10:45:10 UTC):    activeAt=10:45:10Z, value=1; at capture A=1.75692 s, B=5.79355 req/s; at steady load A=1.7566 s, B=11.61 req/s
-After load stops: 5-minute rate window drains, p95 drops back to milliseconds -> rule returns to Normal/inactive (state=inactive, health=ok observed for the same rule after the earlier load run)
+Normal again (10:56:17 UTC, 5m after load ended at 10:50:56 UTC): state=inactive (Normal), health=ok; p95(A)=0.01353 s (<1 s), rate(B)=0.33333 req/s -> condition false; alert resolved automatically.
+Post-load dashboard panels via Grafana data source: rate=0.333 req/s, p95=0.00143 s, 5xx=0, ready pods=2 (all four panels still return live data).
 Screenshots: screenshots/q2-grafana-alert-normal.png, q2-grafana-alert-pending.png, q2-grafana-alert-firing.png
 Result: alert triggers only when p95 latency > 1 s AND request rate > 0.1 req/s for 2 consecutive minutes.
 

@@ -278,6 +278,8 @@ Rule **“Food Ordering API p95 latency > 1s for 2 minutes”** (uid `food-order
 | 10:42:56 | Controlled load test starts; p95 rises to ~1.75 s while request rate climbs. |
 | 10:43:10 | Condition becomes true → alert instance enters **Pending** (`activeAt=2026-12-18T10:43:10Z`), 2-minute `for` timer starts. Screenshot: `screenshots/q2-grafana-alert-pending.png` (badge **Pending**, A = 1.7551 s, B = 1.31833 req/s, math condition true). |
 | 10:45:10 | 2-minute pending period elapses → rule **Firing** (`state=firing`, alert instance `Alerting`, value `1`). Screenshot: `screenshots/q2-grafana-alert-firing.png` (badge **Firing**, A = 1.75692 s, B = 5.79355 req/s, math condition true → Series 1 value `1`). |
+| 10:50:56 | Controlled load test completes (3066 × `/api/slow`, 789 × `/api/fail`, 1545 × `/api/menu`, 0 errors). |
+| 10:56:17 | After the 5-minute rate window drains: p95 = 0.01353 s, rate = 0.33333 req/s → condition false → rule returns to **Normal/inactive** (`state=inactive`, `health=ok`). All four dashboard panels still return data (rate 0.333 req/s, p95 0.00143 s, 5xx 0, ready pods 2). |
 
 The rule-view screenshots show the state badges (**Normal → Pending → Firing**), evaluation interval (Every 30s), labels, queries A/B with live values and the math condition `$A > 1 && $B > 0.1`. External email delivery is not required by the exam; the alert state is visible in Grafana's Alerting UI and API. After the load test stops and the 5-minute rate window drains, the metric conditions become false again and the alert automatically resolves back to **Normal** — confirming the rule triggers only when p95 latency exceeds 1 second **with sufficient traffic**.
 
@@ -356,7 +358,7 @@ curl -s -u admin:admin -H "Content-Type: application/json" -X POST \
 | Panel 2 — 95th Percentile HTTP Response Latency | Returns live series; ~0.003 s idle → 1.757 s under latency load (above 1 s line) | `screenshots/q2-grafana-dashboard.png`, `evidence/q2-final-verification.txt` |
 | Panel 3 — HTTP 5xx Response Rate | Returns live series; 0 idle → 1.660 req/s during `/api/fail` test | `screenshots/q2-grafana-dashboard.png`, `evidence/q2-final-verification.txt` |
 | Panel 4 — Backend Pod Availability (Ready) | Returns **2** ready backend Pods from kube-state-metrics | `screenshots/q2-grafana-dashboard.png`, `evidence/q2-final-verification.txt` |
-| Alert triggers only when p95 > 1 s **and** traffic > 0.1 req/s | Idle: p95 ≈ 0.0028 s, condition false → **Normal**; under load: p95 ≈ 1.75 s and rate > 0.1 req/s → **Pending** at 10:43:10 UTC → **Firing** at 10:45:10 UTC; returns to Normal after load stops | Normal/Pending/Firing screenshots, `evidence/q2-alert-rule.txt` |
+| Alert triggers only when p95 > 1 s **and** traffic > 0.1 req/s | Idle: p95 0.00283 s → **Normal**; under load: p95 1.755 s and rate > 0.1 req/s → **Pending** at 10:43:10 UTC → **Firing** at 10:45:10 UTC; after load stops, p95 0.0135 s → returns to **Normal/inactive** at 10:56:17 UTC | Normal/Pending/Firing screenshots, `evidence/q2-alert-rule.txt`, `evidence/q2-final-verification.txt` |
 
 ### 10. Cleanup
 
